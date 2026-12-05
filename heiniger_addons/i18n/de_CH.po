@@ -17,6 +17,41 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 #. module: heiniger_addons
+#: model_terms:ir.ui.view,arch_db:heiniger_addons.hgr_report_invoice_advance_summary
+msgid "Invoice total excl. VAT"
+msgstr "Rechnungstotal exkl. MwSt."
+
+#. module: heiniger_addons
+#: model_terms:ir.ui.view,arch_db:heiniger_addons.hgr_report_invoice_advance_summary
+msgid "Invoice total incl. VAT"
+msgstr "Rechnungstotal inkl. MwSt."
+
+#. module: heiniger_addons
+#: model_terms:ir.ui.view,arch_db:heiniger_addons.hgr_report_invoice_advance_summary
+msgid "Less down payment"
+msgstr "./. à Conto-Zahlung"
+
+#. module: heiniger_addons
+#: model_terms:ir.ui.view,arch_db:heiniger_addons.hgr_report_invoice_advance_summary
+msgid "of"
+msgstr "vom"
+
+#. module: heiniger_addons
+#: model_terms:ir.ui.view,arch_db:heiniger_addons.hgr_report_invoice_advance_summary
+msgid "incl. VAT"
+msgstr "inkl. MwSt."
+
+#. module: heiniger_addons
+#: model_terms:ir.ui.view,arch_db:heiniger_addons.hgr_report_invoice_advance_summary
+msgid "Rounding"
+msgstr "Rundung"
+
+#. module: heiniger_addons
+#: model_terms:ir.ui.view,arch_db:heiniger_addons.hgr_report_invoice_advance_summary
+msgid "Amount still due"
+msgstr "Noch zu bezahlen"
+
+#. module: heiniger_addons
 #: model:ir.model.fields,field_description:heiniger_addons.field_account_move__hgr_advance_invoiced_total
 #: model:ir.model.fields,field_description:heiniger_addons.field_sale_order__hgr_advance_invoiced_total
 msgid "Invoiced advances (-)"

@@ -60,8 +60,70 @@
         <xpath expr="//div[@id='payment_term']" position="attributes">
             <attribute name="class" add="hgr_invoice_terms" separator=" "/>
         </xpath>
+        <xpath expr="//div[@id='right-elements']//table/t[@t-if='o.tax_totals'][@t-call='account.document_tax_totals']" position="before">
+            <t t-set="hgr_final_summary" t-value="o._hgr_final_invoice_summary()"/>
+            <!--
+                Final invoice with deducted down payments: show the full work
+                excl. and incl. VAT first, then subtract each down payment
+                incl. VAT, ending with the amount still due.
+            -->
+            <t t-if="hgr_final_summary">
+                <tr class="o_subtotal hgr_final_summary_row">
+                    <td>Invoice total excl. VAT</td>
+                    <td class="text-end">
+                        <span class="text-nowrap" t-out="hgr_final_summary['untaxed']"
+                              t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                    </td>
+                </tr>
+                <tr class="o_taxes hgr_final_summary_row" t-foreach="hgr_final_summary['tax_groups']" t-as="hgr_tax_group">
+                    <td t-out="hgr_tax_group['name']"/>
+                    <td class="text-end">
+                        <span class="text-nowrap" t-out="hgr_tax_group['amount']"
+                              t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                    </td>
+                </tr>
+                <tr class="o_total hgr_final_summary_row fw-bold">
+                    <td>Invoice total incl. VAT</td>
+                    <td class="text-end">
+                        <span class="text-nowrap" t-out="hgr_final_summary['total']"
+                              t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                    </td>
+                </tr>
+                <tr class="hgr_final_summary_row hgr_final_summary_deduction" t-foreach="hgr_final_summary['deductions']" t-as="hgr_deduction">
+                    <td>
+                        <span>Less down payment</span>
+                        <t t-if="hgr_deduction['move']">
+                            <span t-out="hgr_deduction['move'].name"/>
+                            <t t-if="hgr_deduction['move'].invoice_date">
+                                <span>of</span>
+                                <span t-field="hgr_deduction['move'].invoice_date"/>
+                            </t>
+                        </t>
+                        <span>incl. VAT</span>
+                    </td>
+                    <td class="text-end">
+                        <span class="text-nowrap" t-out="-hgr_deduction['amount']"
+                              t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                    </td>
+                </tr>
+                <tr class="hgr_final_summary_row" t-if="not o.currency_id.is_zero(hgr_final_summary['rounding'])">
+                    <td>Rounding</td>
+                    <td class="text-end">
+                        <span class="text-nowrap" t-out="hgr_final_summary['rounding']"
+                              t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                    </td>
+                </tr>
+                <tr class="o_total hgr_final_summary_row hgr_final_summary_due border-black fw-bold">
+                    <td>Amount still due</td>
+                    <td class="text-end">
+                        <span class="text-nowrap" t-out="hgr_final_summary['amount_due']"
+                              t-options='{"widget": "monetary", "display_currency": o.currency_id}'/>
+                    </td>
+                </tr>
+            </t>
+        </xpath>
         <xpath expr="//div[@id='right-elements']//table/t[@t-if='o.tax_totals'][@t-call='account.document_tax_totals']" position="after">
-            <t t-if="o.hgr_has_advance_summary">
+            <t t-if="o.hgr_has_advance_summary and not hgr_final_summary">
                 <tr class="hgr_advance_summary_row">
                     <td class="hgr_advance_summary_label" t-translation="off">Auftragswert exkl. MwSt.</td>
                     <td class="hgr_advance_summary_value text-end">
@@ -88,6 +150,9 @@
                     </td>
                 </tr>
             </t>
+        </xpath>
+        <xpath expr="//div[@id='right-elements']//table/t[@t-if='o.tax_totals'][@t-call='account.document_tax_totals']" position="attributes">
+            <attribute name="t-if">o.tax_totals and not hgr_final_summary</attribute>
         </xpath>
     </template>
 </odoo>

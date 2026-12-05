@@ -116,3 +116,59 @@ class TestAdvanceSummary(AccountTestInvoicingCommon):
             invoice_html.index(b'hgr_invoice_totals'),
             invoice_html.index(b'hgr_invoice_terms'),
         )
+
+    def test_final_invoice_deducts_advances_incl_tax(self):
+        advance = self._create_advance_move('out_invoice', 300.0)
+        final = self.env['account.move'].sudo().create({
+            'move_type': 'out_invoice',
+            'partner_id': self.partner_a.id,
+            'invoice_date': '2026-10-30',
+            'invoice_line_ids': [
+                Command.create({
+                    'name': 'Work',
+                    'product_id': self.product_a.id,
+                    'quantity': 1.0,
+                    'price_unit': 1000.0,
+                    'tax_ids': [Command.clear()],
+                }),
+                Command.create({
+                    'display_type': 'line_section',
+                    'name': 'Down Payments',
+                }),
+                Command.create({
+                    'name': 'Down payment',
+                    'product_id': self.product_a.id,
+                    'quantity': -1.0,
+                    'price_unit': 300.0,
+                    'tax_ids': [Command.clear()],
+                    'sale_line_ids': [Command.set(self.advance_sale_line.ids)],
+                    'is_downpayment': True,
+                }),
+            ],
+        })
+        final.action_post()
+
+        summary = final._hgr_final_invoice_summary()
+        self.assertEqual(summary['untaxed'], 1000.0)
+        self.assertEqual(summary['total'], 1000.0)
+        self.assertEqual([d['amount'] for d in summary['deductions']], [300.0])
+        self.assertEqual(summary['deductions'][0]['move'], advance)
+        self.assertEqual(summary['amount_due'], 700.0)
+        self.assertFalse(summary['rounding'])
+
+        reported = final._get_move_lines_to_report()
+        self.assertFalse(reported.filtered('is_downpayment'))
+        self.assertNotIn('Down Payments', reported.mapped('name'))
+
+        html, _ = self.env['ir.actions.report'].sudo()._render_qweb_html(
+            'account.account_invoices', final.ids,
+        )
+        self.assertIn(b'Invoice total excl. VAT', html)
+        self.assertIn(b'Invoice total incl. VAT', html)
+        self.assertIn(b'Less down payment', html)
+        self.assertIn(b'Amount still due', html)
+        self.assertNotIn(b'Remaining order amount', html)
+
+    def test_advance_invoice_has_no_final_summary(self):
+        advance = self._create_advance_move('out_invoice', 300.0)
+        self.assertFalse(advance._hgr_final_invoice_summary())

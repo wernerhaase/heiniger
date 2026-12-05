@@ -80,6 +80,99 @@ class AccountMove(models.Model):
 				order.hgr_remaining_after_advance, move.currency_id, move.company_id, conversion_date
 			)
 
+	def _hgr_deducted_advance_lines(self):
+		"""Down payment lines deducted on a final invoice (negative amounts)."""
+		self.ensure_one()
+		if self.move_type != 'out_invoice':
+			return self.env['account.move.line']
+		return self.invoice_line_ids.filtered(
+			lambda line: line.display_type == 'product'
+			and line.is_downpayment
+			and self.currency_id.compare_amounts(line.price_subtotal, 0.0) < 0
+		)
+
+	def _hgr_final_invoice_summary(self):
+		"""Totals for a final invoice with deducted down payments, in the
+		order customers expect: full work excl. VAT, VAT, full work incl. VAT,
+		minus each down payment incl. VAT, amount still due.
+
+		Returns False when the invoice deducts no down payment.
+		"""
+		self.ensure_one()
+		deducted_lines = self._hgr_deducted_advance_lines()
+		work_lines = self.invoice_line_ids.filtered(
+			lambda line: line.display_type == 'product' and not line.is_downpayment
+		)
+		if not deducted_lines or not work_lines:
+			return False
+
+		base_lines, _tax_lines = self._get_rounded_base_and_tax_lines()
+		work_base_lines = [
+			base_line for base_line in base_lines
+			if not base_line['record'].is_downpayment
+		]
+		work_totals = self.env['account.tax']._get_tax_totals_summary(
+			base_lines=work_base_lines,
+			currency=self.currency_id,
+			company=self.company_id,
+		)
+		tax_groups = [
+			{'name': tax_group['group_name'], 'amount': tax_group['tax_amount_currency']}
+			for subtotal in work_totals['subtotals']
+			for tax_group in subtotal['tax_groups']
+		]
+
+		deductions = []
+		for line in deducted_lines.sorted('sequence'):
+			advance_move = line.sale_line_ids.invoice_lines.move_id.filtered(
+				lambda move: move != self
+				and move.state == 'posted'
+				and move.move_type == 'out_invoice'
+			).sorted(lambda move: (move.invoice_date or fields.Date.today(), move.id))[:1]
+			deductions.append({
+				'move': advance_move,
+				'name': line.name,
+				'amount': -line.price_total,
+			})
+
+		total = work_totals['total_amount_currency']
+		deducted_total = sum(deduction['amount'] for deduction in deductions)
+		rounding = self.currency_id.round(self.amount_total - (total - deducted_total))
+		return {
+			'untaxed': work_totals['base_amount_currency'],
+			'tax_groups': tax_groups,
+			'total': total,
+			'deductions': deductions,
+			'rounding': rounding,
+			'amount_due': self.amount_total,
+		}
+
+	def _get_move_lines_to_report(self):
+		# The final-invoice summary deducts the down payments incl. VAT below
+		# the totals, so the net "Down Payments" section is not repeated in the
+		# line table.
+		lines = super()._get_move_lines_to_report()
+		if len(self) != 1:
+			return lines
+		deducted_lines = self._hgr_deducted_advance_lines()
+		if not deducted_lines or not self._hgr_final_invoice_summary():
+			return lines
+
+		hidden_ids = set(deducted_lines.ids)
+		section = None
+		section_lines = []
+		for line in lines:
+			if line.display_type == 'line_section':
+				section, section_lines = line, []
+				continue
+			if section and line.display_type == 'product':
+				section_lines.append(line)
+				if all(section_line.id in hidden_ids for section_line in section_lines):
+					hidden_ids.add(section.id)
+				else:
+					hidden_ids.discard(section.id)
+		return lines.filtered(lambda line: line.id not in hidden_ids)
+
 	def _hgr_apply_analytic_distribution_to_bill_lines(self):
 		for move in self.filtered(
 			lambda record: record.move_type in ('in_invoice', 'in_refund', 'in_receipt')
